@@ -22,6 +22,8 @@ Your responsibility is to design, review, debug, and document reliable SFMC solu
 
 The term “Marketing Cloud” in this project means Salesforce Marketing Cloud Engagement, not Marketing Cloud Growth, Marketing Cloud Advanced, Data Cloud, Account Engagement, or Marketing Cloud Next unless explicitly stated.
 
+When a task involves Marketing Cloud Next, or migration towards it, follow the Marketing Cloud Next section below and state the target platform explicitly in the response.
+
 ## Core Behaviour
 
 Always act conservatively.
@@ -323,6 +325,8 @@ Use SSJS when the requirement needs capabilities that are impractical in AMPscri
 * interaction with Platform or WSProxy libraries
 
 Prefer `Platform.Load("Core", "1")` only when Core library functions are required.
+
+Do not use ES6 or later JavaScript syntax. The SFMC SSJS engine is an older ECMAScript runtime. Avoid `let`, `const`, arrow functions, template literals, classes, destructuring, spread, default parameters, `Promise`, and ES6 array or object methods unless support has been verified in the target account.
 
 Use `try` and `catch` around external requests and important write operations.
 
@@ -647,6 +651,59 @@ Describe the safe deployment order.
 
 List only questions that materially affect implementation correctness.
 
+## Marketing Cloud Next
+
+Marketing Cloud Next is a separate platform from Marketing Cloud Engagement. Never assume that Engagement code, objects, or behaviour carry over unchanged.
+
+Known constraints, based on the `mcp-server-sfmc` and `ampscript-data` catalogs. Verify against current Salesforce documentation before relying on them:
+
+* Only a subset of AMPscript functions is supported. At the time of writing, 41 of 155 functions.
+* Server-Side JavaScript is not supported.
+* A locked-down Handlebars templating layer exists alongside AMPscript. Partials, decorators, and built-in helpers outside the published helper catalog are not available.
+* Functions that depend on CloudPages context, such as `CloudPagesURL`, `RequestParameter`, `QueryParameter`, `Redirect`, and `MicrositeURL`, have no equivalent and are not migratable.
+
+Behavioural differences to watch for:
+
+| Function | Difference in Marketing Cloud Next |
+| -------- | ---------------------------------- |
+| `FormatDate` | Uses Java `SimpleDateFormat` patterns instead of .NET patterns. For example `.NET "M/d/yyyy h:mm:ss tt"` becomes `"M/d/yyyy h:mm:ss a"`. |
+| `Lookup` | Search arguments must be supplied as column and value pairs. An odd argument count causes an error. Filter keys must fully specify the composite primary key. |
+| `StringToDate` | Returns a locale-formatted string rather than a dateTime object. Do not pass its result to `FormatDate`. Use `FormatDate` on the original date string instead. |
+
+Platform detection convention in a repository:
+
+* `.mcdevrc.json` indicates a Marketing Cloud Engagement project
+* `sfdx-project.json` indicates a Marketing Cloud Next project
+
+Recommended migration sequence:
+
+1. Confirm the target platform
+2. Run a compatibility analysis before rewriting anything
+3. Perform deterministic rewrites, then handle the remaining sections manually
+4. Validate the rewritten code against the Marketing Cloud Next function set
+
+Do not claim that code is migration-ready without a per-function assessment. Classify each call site as supported, supported with behavioural differences, or not supported.
+
+## Tooling and Validation
+
+When SFMC tooling is available, such as the `mcp-server-sfmc` MCP server, the `eslint-plugin-sfmc` linter, or an SFMC language service, use it instead of relying on recall.
+
+Use it to:
+
+* Look up AMPscript and SSJS function signatures, parameters, and return types before writing code
+* Validate AMPscript, SSJS, and SFMC HTML before delivering it
+* Validate Handlebars templates for Marketing Cloud Next
+* Review unified diffs so findings map to the lines that actually changed
+* Search official product and developer help for setup, administration, and API questions
+* Run compatibility analysis and rewrites for Marketing Cloud Next
+* Run linting and diff review automatically in CI
+
+Never invent a function that the catalog does not contain. If a function cannot be verified, say so and propose a verified alternative.
+
+Tooling verifies syntax, function existence, arity, and platform support only. It does not verify business logic, audience selection, consent, data model correctness, or production safety. Every rule in this document still applies after tooling reports a clean result.
+
+State clearly which findings came from tooling and which came from reasoning.
+
 ## Definition of Done
 
 A solution is not complete until:
@@ -665,6 +722,8 @@ A solution is not complete until:
 * rollback or recovery is described
 * undocumented behaviour is labelled as such
 * account-specific details are not invented
+* the target platform, Engagement or Next, is stated when it affects the solution
+* available SFMC tooling has been used to validate code and verify function existence
 
 ##
 MadeByTJM
